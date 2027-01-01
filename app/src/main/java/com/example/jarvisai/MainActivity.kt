@@ -200,6 +200,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("켜줘", "").replace("켜", "")
             .replace("들어가", "").replace("앱", "").trim()
 
+        // 한국어로 자주 부르는 앱 이름을 실제 패키지 이름에 연결합니다.
+        val aliases = mapOf(
+            "인스타" to "com.instagram.android",
+            "인스타그램" to "com.instagram.android",
+            "유튜브" to "com.google.android.youtube",
+            "youtube" to "com.google.android.youtube",
+            "틱톡" to "com.zhiliaoapp.musically",
+            "카카오톡" to "com.kakao.talk"
+        )
+        val packageName = aliases[query]
+        if (packageName != null) {
+            val launch = pm.getLaunchIntentForPackage(packageName)
+            if (launch != null) {
+                respond("${query} 실행할게요.")
+                startActivity(launch)
+                return
+            }
+        }
+
         val match = apps.firstOrNull { info ->
             val label = info.loadLabel(pm).toString().lowercase(Locale.KOREAN)
             query.isNotBlank() && (label.contains(query) || query.contains(label))
@@ -213,7 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
         }
-        respond("그 앱을 찾지 못했어요. 설치된 앱 이름을 말해 주세요.")
+        respond("그 앱을 찾지 못했어요. 설치 여부를 확인하거나 앱 이름을 다시 말해 주세요.")
     }
 
     private fun setTorch(enabled: Boolean) {
