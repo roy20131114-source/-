@@ -194,34 +194,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pm = packageManager
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
-        val query = spoken.lowercase(Locale.KOREAN)
-            .replace("실행해", "").replace("실행", "")
-            .replace("열어줘", "").replace("열어", "")
-            .replace("켜줘", "").replace("켜", "")
-            .replace("들어가", "").replace("앱", "").trim()
 
-        // 한국어로 자주 부르는 앱 이름을 실제 패키지 이름에 연결합니다.
-        val aliases = mapOf(
-            "인스타" to "com.instagram.android",
-            "인스타그램" to "com.instagram.android",
-            "유튜브" to "com.google.android.youtube",
-            "youtube" to "com.google.android.youtube",
-            "틱톡" to "com.zhiliaoapp.musically",
-            "카카오톡" to "com.kakao.talk"
-        )
-        val packageName = aliases[query]
-        if (packageName != null) {
-            val launch = pm.getLaunchIntentForPackage(packageName)
-            if (launch != null) {
-                respond("${query} 실행할게요.")
-                startActivity(launch)
-                return
-            }
+        // 음성 명령에서 실행 동사를 제거하고 공백/기호 차이를 정리합니다.
+        val query = spoken.lowercase(Locale.KOREAN)
+            .replace(Regex("(앱을|앱|열어주세요|열어줘|열어|실행해줘|실행해|실행|켜줘|켜|들어가줘|들어가|띄워줘|띄워|열기)"), "")
+            .replace(Regex("[^가-힣a-z0-9]"), "")
+            .trim()
+
+        if (query.isBlank()) {
+            respond("실행할 앱 이름을 말해 주세요.")
+            return
         }
+
+        // 흔히 쓰는 별칭을 실제 앱 표시 이름과 연결합니다.
+        val aliases = mapOf(
+            "인스타" to listOf("instagram", "인스타그램"),
+            "인스타그램" to listOf("instagram", "인스타그램"),
+            "유튜브" to listOf("youtube", "유튜브"),
+            "크롬" to listOf("chrome", "크롬"),
+            "카톡" to listOf("카카오톡", "kakaotalk"),
+            "카카오톡" to listOf("카카오톡", "kakaotalk"),
+            "갤러리" to listOf("갤러리", "gallery"),
+            "사진" to listOf("사진", "photos", "gallery"),
+            "전화" to listOf("전화", "phone"),
+            "문자" to listOf("메시지", "messages"),
+            "설정" to listOf("설정", "settings"),
+            "카메라" to listOf("카메라", "camera"),
+            "지도" to listOf("지도", "maps"),
+            "플레이스토어" to listOf("play스토어", "playstore", "googleplay")
+        )
+        val candidates = aliases[query].orEmpty() + listOf(query)
 
         val match = apps.firstOrNull { info ->
             val label = info.loadLabel(pm).toString().lowercase(Locale.KOREAN)
-            query.isNotBlank() && (label.contains(query) || query.contains(label))
+                .replace(Regex("[^가-힣a-z0-9]"), "")
+            candidates.any { candidate ->
+                val normalized = candidate.lowercase(Locale.KOREAN)
+                    .replace(Regex("[^가-힣a-z0-9]"), "")
+                normalized.isNotBlank() && (label == normalized || label.contains(normalized) || normalized.contains(label))
+            }
         }
 
         if (match != null) {
@@ -232,7 +243,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
         }
-        respond("그 앱을 찾지 못했어요. 설치 여부를 확인하거나 앱 이름을 다시 말해 주세요.")
+
+        // 앱 표시 이름 검색이 실패한 경우 별칭 패키지로 한 번 더 확인합니다.
+        val packageAliases = mapOf(
+            "인스타" to "com.instagram.android",
+            "인스타그램" to "com.instagram.android",
+            "유튜브" to "com.google.android.youtube",
+            "크롬" to "com.android.chrome",
+            "카카오톡" to "com.kakao.talk",
+            "카톡" to "com.kakao.talk",
+            "틱톡" to "com.zhiliaoapp.musically"
+        )
+        val packageName = packageAliases[query]
+        val launch = packageName?.let { pm.getLaunchIntentForPackage(it) }
+        if (launch != null) {
+            respond("$query 실행할게요.")
+            startActivity(launch)
+            return
+        }
+
+        respond("'$spoken' 앱을 찾지 못했어요. 앱이 설치되어 있는지 확인해 주세요.")
     }
 
     private fun setTorch(enabled: Boolean) {
